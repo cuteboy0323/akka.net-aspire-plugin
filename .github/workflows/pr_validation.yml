@@ -1,0 +1,59 @@
+name: pr_validation
+
+on:
+  push:
+    branches:
+      - master
+      - dev
+      - main
+  pull_request:
+    branches:
+      - master
+      - dev
+      - main
+
+jobs:
+  test:
+    name: Test-${{matrix.os}}
+    runs-on: ${{matrix.os}}
+
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@v6.0.2
+        with:
+          lfs: true
+          fetch-depth: 0
+
+      - name: "Install .NET SDK"
+        uses: actions/setup-dotnet@v5.2.0
+        with:
+          global-json-file: "./global.json"
+
+      - name: "Restore .NET tools"
+        run: dotnet tool restore
+
+      - name: "Update release notes"
+        shell: pwsh
+        run: |
+          ./build.ps1
+
+      - name: "dotnet build"
+        run: dotnet build -c Release
+
+      - name: "dotnet test (Linux)"
+        if: runner.os == 'Linux'
+        run: dotnet incrementalist run --config .incrementalist/incrementalist.json -- test -c Release
+
+      - name: "dotnet test (Windows)"
+        if: runner.os == 'Windows'
+        run: dotnet incrementalist run --config .incrementalist/testsOnly.json -- test -c Release
+
+      - name: "slopwatch"
+        run: dotnet slopwatch
+
+      - name: "dotnet pack"
+        run: dotnet pack -c Release -o ./bin/nuget
